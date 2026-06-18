@@ -1,14 +1,26 @@
 # Bias-analysis scripts
 
-CLI utilities that consume the trained models in `../../models/`, the HAM10000
-metadata CSV, and the per-class validation folders, and produce CSV / PNG
-artefacts in `../results/`.
+CLI utilities that consume the trained models in `../models/`, a
+HAM10000 metadata CSV, and the per-class validation folders, and write
+CSV / PNG artefacts into `../results/`.
 
-| Script | Purpose |
-| --- | --- |
-| `eval_subgroups.py` | Run a model over the validation set and compute per-subgroup metrics (group by any metadata column: `localization`, `sex`, `age`, `dataset`, etc.). |
-| `class_balance_report.py` | Tabulate class prevalence in train / val splits and produce a stacked bar plot. |
-| `leakage_check.py` | Verify that no `lesion_id` appears in both train and val splits. |
+All scripts accept `--help` for the full argument list. Outputs go into
+`results/` so they can be tracked in git alongside the code that produced
+them.
 
-Run each script with `--help` to see its full argument list. Outputs are
-written under `Skin_Cancer_Bias/results/` so they can be tracked in git.
+| Script | Purpose | Key flags |
+| --- | --- | --- |
+| [`eval_subgroups.py`](eval_subgroups.py) | Run a model over the validation set, then compute per-subgroup top-1 accuracy + macro precision/recall. | `--weights`, `--metadata`, `--val-root`, `--group-by`, `--out` |
+| [`class_balance_report.py`](class_balance_report.py) | Tabulate class prevalence in train / val and emit a stacked bar plot. | `--classify-root`, `--out-csv`, `--out-png` |
+| [`leakage_check.py`](leakage_check.py) | Verify that no `lesion_id` appears in both train and val splits. | `--classify-root`, `--metadata`, `--out` |
+
+## Conventions for new scripts
+
+- Use `argparse` and accept `--out` (a path under `../results/`) rather
+  than printing to stdout only.
+- Take all data paths as flags; do not hardcode any path to the user's
+  filesystem.
+- Import heavy deps (`pandas`, `ultralytics`, `matplotlib`) inside
+  `main()` so `--help` is fast and works without the full env installed.
+- Keep one script = one responsibility. Compose via shell, not via
+  growing-script monoliths.

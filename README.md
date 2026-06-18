@@ -1,27 +1,49 @@
 # Skin Cancer Bias
 
-A companion analysis to the main
-[multi-generation YOLO classification](../README.md) project, focused on
-characterising and quantifying **bias** in the HAM10000 dataset and in models
-trained on it.
+Bias and fairness analysis of YOLO-family classifiers trained on
+[HAM10000](https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/DBW86T).
+Companion repository to
+[skin_lesion_classification](https://github.com/deekshitajoshi2012/skin_lesion_classification),
+which produced the nine baseline checkpoints bundled here under `models/`.
 
 > **Research only.** Findings here describe statistical bias of a public
-> dataset and of the trained classifiers shipped in `../models/`. Nothing in
-> this folder is a clinical tool.
+> dataset and of the bundled classifiers. Nothing in this repository is a
+> clinical tool.
 
 ---
 
-## Why a separate folder?
+## What's in this repo
 
-The main project measures *aggregate* accuracy / macro precision / recall.
-Aggregate metrics can mask large performance gaps across subgroups
-(diagnosis, anatomical site, age band, sex, image source). This folder is the
-place to:
+| Path | Purpose |
+| --- | --- |
+| `models/` | Nine YOLO classification checkpoints (3 architectures × 3 data regimes, ~27 MB total). Bundled so the repo runs out of the box. |
+| `scripts/` | CLI tools for subgroup evaluation, class-balance reporting, and lesion-leakage checks. |
+| `notebooks/` | Jupyter notebooks for exploratory bias analyses. |
+| `results/` | Tracked output: CSV tables, figures, PDFs. |
+| `data/` | Local cache for intermediates. Images and large arrays are gitignored. |
+| `requirements.txt` | Python dependencies. |
 
-1. **Document** known biases in HAM10000.
-2. **Measure** subgroup performance of the 9 trained classifiers
-   (`models/yolov{8,11,26}_{ham10000,aug_v1,aug_v2}_best.pt`).
-3. **Report** disaggregated metrics with appropriate uncertainty.
+```
+Skin_Cancer_Bias/
+├── README.md
+├── LICENSE                  (Apache 2.0)
+├── requirements.txt
+├── .gitignore
+├── models/                  # 9 bundled best.pt classifiers
+├── scripts/
+├── notebooks/
+├── results/
+└── data/
+```
+
+---
+
+## Why a separate repo?
+
+The parent project measured *aggregate* metrics (top-1 accuracy, macro
+precision/recall). Aggregate numbers can hide large performance gaps across
+subgroups — diagnosis, anatomical site, age, sex, image source, and (by
+proxy) skin tone. This repo is the home for that disaggregated work.
 
 ---
 
@@ -29,67 +51,140 @@ place to:
 
 | # | Analysis | Outputs |
 | -: | --- | --- |
-| 1 | Class-prevalence imbalance (already known: `nv ≈ 66.9 %`, `df ≈ 1.1 %`) | Tables, bar plots |
+| 1 | Class-prevalence imbalance (HAM10000: `nv ≈ 66.9 %`, `df ≈ 1.1 %`) | Tables, bar plots |
 | 2 | Per-class precision/recall gap vs. base rate | Scatter + CSV |
-| 3 | Performance by **anatomical site** (`localization` in HAM10000 metadata) | Grouped bar plot |
+| 3 | Performance by **anatomical site** (`localization`) | Grouped bar plot |
 | 4 | Performance by **age band** and **sex** | Grouped bar plot + CI |
-| 5 | Performance by **image source** (`HAM10000_metadata.csv` `image_source`) | Table |
-| 6 | **Lesion-level leakage** check: same `lesion_id` across train/val splits | Diagnostic table |
-| 7 | Comparison of the three augmentation regimes on subgroup metrics | Heatmap |
+| 5 | Performance by **image source** (`dataset` column) | Table |
+| 6 | **Lesion-level leakage** check (same `lesion_id` in train and val) | Diagnostic table |
+| 7 | Augmentation regime × subgroup metrics | Heatmap |
 | 8 | **Calibration** per subgroup (reliability diagrams, ECE) | Plots |
 | 9 | (Stretch) Fitzpatrick / skin-tone proxy via image statistics | Caveat-heavy notes |
 
-Skin-tone fairness analysis (#9) is **limited by HAM10000 not providing
+Skin-tone fairness (#9) is **limited by HAM10000 not providing
 ground-truth Fitzpatrick labels**; any proxy estimate must be reported with
 strong caveats and ideally validated against an externally labelled cohort
 (e.g. Fitzpatrick17k, DDI).
 
 ---
 
-## Folder layout
+## Bundled models
 
-```
-Skin_Cancer_Bias/
-├── README.md           # this file
-├── notebooks/          # Jupyter notebooks for exploratory analysis
-├── scripts/            # CLI scripts producing CSV/PNG artefacts
-├── results/            # tables, figures, and reports (tracked)
-└── data/               # cached intermediates (large files gitignored)
-```
+Each `.pt` file under `models/` is an
+[Ultralytics](https://docs.ultralytics.com/) classification checkpoint
+(224 × 224 input, 7 output classes, ~3 MB each).
 
-Image files and large caches under `data/` and `results/` are excluded from
-git via `.gitignore` (only small CSVs, README files, and figures are tracked).
+| File | Architecture | Training data |
+| --- | --- | --- |
+| `models/yolov8_ham10000_best.pt`   | YOLOv8n-cls  | HAM10000 (no augmentation) |
+| `models/yolov8_aug_v1_best.pt`     | YOLOv8n-cls  | Augmentation v1 (uniform ×7) |
+| `models/yolov8_aug_v2_best.pt`     | YOLOv8n-cls  | Augmentation v2 (class-balanced) |
+| `models/yolov11_ham10000_best.pt`  | YOLOv11n-cls | HAM10000 (no augmentation) |
+| `models/yolov11_aug_v1_best.pt`    | YOLOv11n-cls | Augmentation v1 |
+| `models/yolov11_aug_v2_best.pt`    | YOLOv11n-cls | Augmentation v2 |
+| `models/yolov26_ham10000_best.pt`  | YOLOv26n-cls | HAM10000 (no augmentation) |
+| `models/yolov26_aug_v1_best.pt`    | YOLOv26n-cls | Augmentation v1 |
+| `models/yolov26_aug_v2_best.pt`    | YOLOv26n-cls | Augmentation v2 |
+
+Class index → diagnosis code:
+
+| 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+| - | - | - | - | - | - | - |
+| `akiec` | `bcc` | `bkl` | `df` | `mel` | `nv` | `vasc` |
 
 ---
 
-## Getting started
-
-The bias scripts reuse the main project's environment and models:
+## Installation
 
 ```bash
-# from repo root
+git clone <this-repo-url>
+cd Skin_Cancer_Bias
+
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-pip install -r Skin_Cancer_Bias/requirements.txt   # extras: pandas, scikit-learn, matplotlib, seaborn
 ```
 
-To run a subgroup evaluation against any of the 9 trained models:
+---
+
+## Dataset
+
+The HAM10000 dataset itself is **not** redistributed here (license/size).
+Obtain it from the official source and arrange the validation images in the
+Ultralytics classification layout:
+
+```
+<dataset-root>/
+├── HAM10000_metadata.csv
+└── val/
+    ├── akiec/
+    ├── bcc/
+    ├── bkl/
+    ├── df/
+    ├── mel/
+    ├── nv/
+    └── vasc/
+```
+
+The parent repo's
+[`scripts/ham10000_yolo/prepare_yolo_classify_dataset.py`](https://github.com/deekshitajoshi2012/skin_lesion_classification/blob/main/scripts/ham10000_yolo/prepare_yolo_classify_dataset.py)
+generates this layout. Point the scripts at it with the relevant CLI flags.
+
+---
+
+## Usage
+
+Run subgroup evaluation against any of the nine bundled models:
 
 ```bash
-python Skin_Cancer_Bias/scripts/eval_subgroups.py \
+python scripts/eval_subgroups.py \
     --weights models/yolov26_ham10000_best.pt \
-    --metadata HAM10000/HAM10000_metadata.csv \
-    --val-root HAM10000_classify/val \
+    --metadata /path/to/HAM10000_metadata.csv \
+    --val-root /path/to/HAM10000_classify/val \
     --group-by localization \
-    --out Skin_Cancer_Bias/results/yolov26_ham10000_by_localization.csv
+    --out results/yolov26_ham10000_by_localization.csv
 ```
 
-(See [`scripts/README.md`](scripts/README.md) for the full CLI surface.)
+Run a class-prevalence report:
+
+```bash
+python scripts/class_balance_report.py \
+    --classify-root /path/to/HAM10000_classify \
+    --out-csv results/class_balance.csv \
+    --out-png results/class_balance.png
+```
+
+Check for lesion leakage across train/val:
+
+```bash
+python scripts/leakage_check.py \
+    --classify-root /path/to/HAM10000_classify \
+    --metadata /path/to/HAM10000_metadata.csv \
+    --out results/leakage_report.csv
+```
+
+See [`scripts/README.md`](scripts/README.md) for the full CLI surface.
+
+---
+
+## License
+
+Apache License 2.0. See [`LICENSE`](LICENSE).
+
+The bundled model weights inherit the license of their training data
+(HAM10000) and the Ultralytics framework. Verify those terms before
+redistribution.
 
 ---
 
 ## References
 
-1. Tschandl P., Rosendahl C., Kittler H. *The HAM10000 dataset.* Sci Data 5, 180161 (2018).
-2. Daneshjou R., Vodrahalli K., Novoa R. A., et al. *Disparities in dermatology AI performance on a diverse, curated clinical image set.* Science Advances 8, eabq6147 (2022).
-3. Groh M., Harris C., Soenksen L., et al. *Evaluating Deep Neural Networks Trained on Clinical Images in Dermatology with the Fitzpatrick17k Dataset.* CVPRW 2021.
+1. Tschandl P., Rosendahl C., Kittler H. *The HAM10000 dataset: a large
+   collection of multi-source dermatoscopic images of common pigmented skin
+   lesions.* Scientific Data 5, 180161 (2018).
+2. Daneshjou R., Vodrahalli K., Novoa R. A., et al. *Disparities in
+   dermatology AI performance on a diverse, curated clinical image set.*
+   Science Advances 8, eabq6147 (2022).
+3. Groh M., Harris C., Soenksen L., et al. *Evaluating Deep Neural Networks
+   Trained on Clinical Images in Dermatology with the Fitzpatrick17k
+   Dataset.* CVPRW 2021.

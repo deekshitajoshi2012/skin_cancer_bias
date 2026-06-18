@@ -1,0 +1,60 @@
+# ---------- OS / editor ----------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+
+# Virtual envs
+.venv/
+venv/
+env/
+
+# Matplotlib caches
+.mplcache/
+.mplconfig/
+
+# ---------- Model weights ----------
+# Don't commit binary model checkpoints by default.
+# Exception: the curated baseline weights under models/ ARE tracked
+# (see the !models/ rules below).
+*.pt
+*.pth
+*.onnx
+*.engine
+*.tflite
+*.h5
+*.ckpt
+*.safetensors
+!models/
+!models/*.pt
+
+# ---------- Datasets ----------
+# Raw HAM10000 images and any locally-prepared classify splits should
+# never be committed.
+HAM10000/
+HAM10000_classify/
+data/cache/
+data/*.jpg
+data/*.jpeg
+data/*.png
+data/*.npy
+data/*.npz
+
+# ---------- Build / dist ----------
+build/
+dist/
+*.log
