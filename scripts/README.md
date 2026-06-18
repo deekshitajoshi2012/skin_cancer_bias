@@ -13,6 +13,7 @@ them.
 | [`eval_subgroups.py`](eval_subgroups.py) | Run a model over the validation set, then compute per-subgroup top-1 accuracy + macro precision/recall. | `--weights`, `--metadata`, `--val-root`, `--group-by`, `--out` |
 | [`class_balance_report.py`](class_balance_report.py) | Tabulate class prevalence in train / val and emit a stacked bar plot. | `--classify-root`, `--out-csv`, `--out-png` |
 | [`leakage_check.py`](leakage_check.py) | Verify that no `lesion_id` appears in both train and val splits. | `--classify-root`, `--metadata`, `--out` |
+| [`darken_skin_tone.py`](darken_skin_tone.py) | Generate Fitzpatrick V–VI synthetic recolourings of HAM10000 images via Stable Diffusion 1.5 + ControlNet (Canny), img2img. **Read [`SYNTHETIC_DARKENING_NOTES.md`](SYNTHETIC_DARKENING_NOTES.md) first.** | `--input-dir`, `--output-dir`, `--fitzpatrick`, `--strength`, `--controlnet-scale`, `--limit`, `--save-preview` |
 
 ## Conventions for new scripts
 

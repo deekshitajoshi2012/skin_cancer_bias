@@ -163,6 +163,18 @@ python scripts/leakage_check.py \
     --out results/leakage_report.csv
 ```
 
+Generate synthetic Fitzpatrick V/VI darkenings of HAM10000 images using
+Stable Diffusion + ControlNet (smoke run on 10 images recommended first;
+read [`scripts/SYNTHETIC_DARKENING_NOTES.md`](scripts/SYNTHETIC_DARKENING_NOTES.md)
+before drawing fairness conclusions from the output):
+
+```bash
+python scripts/darken_skin_tone.py \
+    --input-dir /path/to/HAM10000_classify/val \
+    --output-dir data/darkened/val \
+    --recursive --limit 10 --save-preview --fitzpatrick V
+```
+
 See [`scripts/README.md`](scripts/README.md) for the full CLI surface.
 
 ---
