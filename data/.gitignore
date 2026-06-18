@@ -1,0 +1,10 @@
+# Exclude large / binary intermediates; keep README and small text artefacts.
+*.jpg
+*.jpeg
+*.png
+*.npy
+*.npz
+*.parquet
+*.feather
+*.pkl
+*.pt
