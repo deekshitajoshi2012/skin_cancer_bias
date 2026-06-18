@@ -163,17 +163,23 @@ python scripts/leakage_check.py \
     --out results/leakage_report.csv
 ```
 
-Generate synthetic Fitzpatrick V/VI darkenings of HAM10000 images using
-Stable Diffusion + ControlNet (smoke run on 10 images recommended first;
-read [`scripts/SYNTHETIC_DARKENING_NOTES.md`](scripts/SYNTHETIC_DARKENING_NOTES.md)
-before drawing fairness conclusions from the output):
+Generate Fitzpatrick V/VI recolourings of HAM10000 images using the
+deterministic CIELAB pipeline (preferred — lesion preserved exactly,
+~15 ms / image, no GPU required):
 
 ```bash
-python scripts/darken_skin_tone.py \
+python scripts/recolor_skin_lab.py \
     --input-dir /path/to/HAM10000_classify/val \
-    --output-dir data/darkened/val \
-    --recursive --limit 10 --save-preview --fitzpatrick V
+    --output-dir data/lab_recolor/val \
+    --recursive --save-preview --fitzpatrick V
 ```
+
+A Stable Diffusion + ControlNet variant
+(`scripts/darken_skin_tone.py`, see
+[`scripts/SYNTHETIC_DARKENING_NOTES.md`](scripts/SYNTHETIC_DARKENING_NOTES.md))
+is also available but is slower (~30 s / image on MPS) and at high
+denoising strength can hallucinate facial features on dermatoscopic
+close-ups, so the LAB pipeline is recommended for primary results.
 
 See [`scripts/README.md`](scripts/README.md) for the full CLI surface.
 
