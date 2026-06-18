@@ -97,9 +97,13 @@ def parse_args() -> Args:
     p.add_argument("--fitzpatrick", choices=sorted(FITZPATRICK_TARGETS), default="V",
                    help="Target Fitzpatrick tone (IV / V / VI). Default V.")
 
+    p.add_argument("--full-image", action="store_true",
+                   help="Darken the entire image including the lesion (default behaviour).")
+    p.add_argument("--preserve-lesion", action="store_true",
+                   help="Detect the lesion with Otsu and leave it unchanged; only shift "
+                        "the surrounding skin. Produces a light halo around lesions.")
     p.add_argument("--no-mask", action="store_true",
-                   help="Apply the colour shift globally instead of preserving "
-                        "the lesion region. Useful as a comparison baseline.")
+                   help=argparse.SUPPRESS)  # legacy alias for --full-image
     p.add_argument("--mask-blur", type=int, default=9,
                    help="Gaussian blur sigma for L channel before Otsu (default 9).")
     p.add_argument("--mask-dilate", type=int, default=12,
@@ -118,13 +122,15 @@ def parse_args() -> Args:
                    help="Re-generate images that already exist in --output-dir")
 
     ns = p.parse_args()
+    # Default: darken everything. --preserve-lesion opts into masked mode.
+    full_image = ns.full_image or ns.no_mask or not ns.preserve_lesion
     return Args(
         input_dir=ns.input_dir,
         output_dir=ns.output_dir,
         recursive=ns.recursive,
         limit=ns.limit,
         fitzpatrick=ns.fitzpatrick,
-        no_mask=ns.no_mask,
+        no_mask=full_image,
         mask_blur=ns.mask_blur,
         mask_dilate=ns.mask_dilate,
         feather=ns.feather if ns.feather % 2 == 1 else ns.feather + 1,
@@ -194,13 +200,17 @@ def recolor_image(img_bgr, fitzpatrick: str, args: Args):
     return out_bgr, soft_mask
 
 
-def write_preview(original_bgr, soft_mask, recolored_bgr, out_path: Path) -> None:
+def write_preview(original_bgr, soft_mask, recolored_bgr, out_path: Path, *, full_image: bool) -> None:
     import cv2
     import numpy as np
 
     h, w = original_bgr.shape[:2]
-    mask_rgb = cv2.cvtColor(soft_mask, cv2.COLOR_GRAY2BGR)
-    canvas = np.concatenate([original_bgr, mask_rgb, recolored_bgr], axis=1)
+    if full_image:
+        # Side-by-side: original | recoloured (no mask panel).
+        canvas = np.concatenate([original_bgr, recolored_bgr], axis=1)
+    else:
+        mask_rgb = cv2.cvtColor(soft_mask, cv2.COLOR_GRAY2BGR)
+        canvas = np.concatenate([original_bgr, mask_rgb, recolored_bgr], axis=1)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out_path), canvas, [cv2.IMWRITE_JPEG_QUALITY, 90])
 
@@ -258,7 +268,7 @@ def main() -> int:
             cv2.imwrite(str(dst), out_bgr, [cv2.IMWRITE_JPEG_QUALITY, 95])
             if args.save_preview:
                 preview_path = args.output_dir / "_previews" / rel.with_suffix(".jpg")
-                write_preview(img_bgr, soft_mask, out_bgr, preview_path)
+                write_preview(img_bgr, soft_mask, out_bgr, preview_path, full_image=args.no_mask)
             elapsed_ms = (time.time() - t1) * 1000.0
             writer.writerow([
                 str(src), str(dst), args.fitzpatrick,
