@@ -59,3 +59,7 @@ data/**
 build/
 dist/
 *.log
+
+# ---------- Training runs / results ----------
+training_runs_yolov8_combined/
+trained_results/
