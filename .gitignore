@@ -62,4 +62,5 @@ dist/
 
 # ---------- Training runs / results ----------
 training_runs_yolov8_combined/
+training_runs_yolov8_combined_aug_v1/
 trained_results/
