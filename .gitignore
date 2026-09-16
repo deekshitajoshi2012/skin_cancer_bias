@@ -63,4 +63,17 @@ dist/
 # ---------- Training runs / results ----------
 training_runs_yolov8_combined/
 training_runs_yolov8_combined_aug_v1/
+training_runs_yolov8_combined_aug_v2/
+training_runs_yolov8_dark_aug_v2/
+training_runs_yolo11_combined/
+training_runs_yolo11_combined_aug_v1/
+training_runs_yolo11_combined_aug_v2/
+training_runs_*/
 trained_results/
+
+# ---------- Large local artefacts ----------
+*.zip
+overleaf_upload/
+docs/figures/
+results/gradcam/
+results/gradcam_dark/

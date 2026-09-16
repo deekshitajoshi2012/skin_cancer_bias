@@ -1,0 +1,20 @@
+architecture,augmentation,training_regime,weights,n_images,n_mel,n_nv,top1_accuracy,melanoma_recall,nv_recall,pred_distribution
+YOLOv8,No aug,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov8_ham10000_best.pt,16,9,7,0.4375,0.0,1.0,bkl=2 nv=14
+YOLOv8,No aug,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined/best.pt,16,9,7,0.1875,0.0,0.4286,bkl=9 nv=7
+YOLOv8,Aug v1,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov8_aug_v1_best.pt,16,9,7,0.3125,0.0,0.7143,bkl=9 nv=7
+YOLOv8,Aug v1,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined_aug_v1/best.pt,16,9,7,0.3125,0.0,0.7143,bkl=7 nv=9
+YOLOv8,Aug v2,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov8_aug_v2_best.pt,16,9,7,0.1875,0.0,0.4286,bkl=10 nv=6
+YOLOv8,Aug v2,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined_aug_v2/best.pt,16,9,7,0.1875,0.0,0.4286,bkl=10 nv=6
+YOLO11,No aug,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov11_ham10000_best.pt,16,9,7,0.125,0.0,0.2857,akiec=1 bkl=6 nv=9
+YOLO11,No aug,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined_y11/best.pt,16,9,7,0.375,0.1111,0.7143,akiec=1 bkl=5 mel=1 nv=9
+YOLO11,Aug v1,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov11_aug_v1_best.pt,16,9,7,0.375,0.1111,0.7143,bkl=1 mel=3 nv=12
+YOLO11,Aug v1,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined_aug_v1_y11/best.pt,16,9,7,0.3125,0.0,0.7143,bkl=7 nv=9
+YOLO11,Aug v2,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov11_aug_v2_best.pt,16,9,7,0.1875,0.1111,0.2857,bkl=9 df=1 mel=1 nv=5
+YOLO11,Aug v2,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined_aug_v2_y11/best.pt,16,9,7,0.125,0.0,0.2857,bkl=10 nv=6
+YOLOv26,No aug,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov26_ham10000_best.pt,16,9,7,0.0625,0.0,0.1429,bkl=11 df=1 nv=4
+YOLOv26,No aug,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined_y26/best.pt,16,9,7,0.25,0.0,0.5714,akiec=1 bkl=4 nv=11
+YOLOv26,Aug v1,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov26_aug_v1_best.pt,16,9,7,0.25,0.2222,0.2857,bkl=9 mel=2 nv=5
+YOLOv26,Aug v1,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined_aug_v1_y26/best.pt,16,9,7,0.3125,0.0,0.7143,bkl=6 nv=10
+YOLOv26,Aug v2,Light-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/models/yolov26_aug_v2_best.pt,16,9,7,0.1875,0.0,0.4286,bkl=11 nv=5
+YOLOv26,Aug v2,Combined light+dark,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_combined_aug_v2_y26/best.pt,16,9,7,0.25,0.1111,0.4286,bkl=10 mel=1 nv=5
+YOLOv8,Aug v2,Dark-only HAM10000,/Users/deeskhitajoshi/SkinCancer_2026/Skin_Cancer_Bias/trained_results/ham10000_classify_dark_aug_v2/best.pt,16,9,7,0.125,0.0,0.2857,akiec=1 bkl=10 mel=1 nv=4

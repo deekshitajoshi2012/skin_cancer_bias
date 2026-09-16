@@ -181,6 +181,92 @@ is also available but is slower (~30 s / image on MPS) and at high
 denoising strength can hallucinate facial features on dermatoscopic
 close-ups, so the LAB pipeline is recommended for primary results.
 
+## Dark-skin validation, training, and evaluation
+
+Datasets live next to this folder in the parent project (they are not
+committed). From the parent repo root:
+
+```
+HAM10000_classify/                 # original light-skin classify split
+HAM10000_classify_dark/            # LAB-recolored Fitzpatrick VI
+HAM10000_classify_dark_aug_v1/     # dark + uniform ×7
+HAM10000_classify_dark_aug_v2/     # dark + class-balanced
+HAM10000_classify_combined/        # light + dark
+HAM10000_classify_combined_aug_v1/
+HAM10000_classify_combined_aug_v2/
+```
+
+### 1. Generate the dark validation / train split
+
+```bash
+# Recolor train and val (lesion preserved; skin shifted in CIELAB)
+python scripts/recolor_skin_lab.py \
+    --input-dir ../HAM10000_classify/train \
+    --output-dir ../HAM10000_classify_dark/train \
+    --recursive --fitzpatrick VI
+
+python scripts/recolor_skin_lab.py \
+    --input-dir ../HAM10000_classify/val \
+    --output-dir ../HAM10000_classify_dark/val \
+    --recursive --fitzpatrick VI
+```
+
+### 2. Augment and combine
+
+```bash
+python scripts/build_classify_aug_v1.py \
+    --source ../HAM10000_classify_dark \
+    --output ../HAM10000_classify_dark_aug_v1
+
+python scripts/build_classify_aug_v2.py \
+    --source ../HAM10000_classify_dark \
+    --output ../HAM10000_classify_dark_aug_v2
+
+python scripts/combine_classify_datasets.py \
+    --light ../HAM10000_classify \
+    --dark  ../HAM10000_classify_dark \
+    --output ../HAM10000_classify_combined
+```
+
+Repeat `combine_classify_datasets.py` for the aug-v1 and aug-v2 roots.
+
+### 3. Train (combined light+dark, plus one dark-only run)
+
+```bash
+python scripts/train_yolov8_combined.py
+python scripts/train_yolov8_combined_aug_v1.py
+python scripts/train_yolov8_combined_aug_v2.py
+python scripts/train_yolo11_combined.py
+python scripts/train_yolo11_combined_aug_v1.py
+python scripts/train_yolo11_combined_aug_v2.py
+python scripts/train_yolo26_combined.py
+python scripts/train_yolo26_combined_aug_v1.py
+python scripts/train_yolo26_combined_aug_v2.py
+python scripts/train_yolov8_dark_aug_v2.py          # dark-only control
+```
+
+Checkpoints are written under `training_runs_*/` and mirrored to
+`trained_results/` (both gitignored).
+
+### 4. Evaluate
+
+```bash
+# 9 light-only baselines on light vs synthetic-dark val
+python scripts/eval_skin_tone_comparison.py
+
+# All 18 checkpoints (9 light-only + 9 combined) on the same two val sets
+python scripts/eval_fair_18models.py
+python scripts/plot_fair_18models_comparison.py
+
+# Real dark-skin Pipsqueak set (16 images) vs synthetic dark val
+python scripts/eval_pipsquek.py
+python scripts/eval_dark_val_vs_pipsquek.py
+python scripts/plot_pipsquek_vs_dark_val.py
+```
+
+Tracked comparison tables and figures: `results/` and
+`results/pipsquek/`.
+
 See [`scripts/README.md`](scripts/README.md) for the full CLI surface.
 
 ---
