@@ -1,0 +1,397 @@
+Toward Skin-Tone Robust Dermatoscopic Classification: Comparing Light-Only HAM10000 Training with Combined Light-and-Dark YOLO Pipelines
+
+[Author Name]
+Affiliation: [Institution]
+Email: [email]
+November 2026
+
+Abstract
+
+Skin cancer remains a major global health burden, and early visual detection of pigmented lesions is central to better outcomes. Public dermatoscopic benchmarks such as HAM10000 have enabled rapid progress in automated classification, yet they are dominated by lighter skin tones. That imbalance can inflate validation accuracy while hiding poor generalization under melanin-rich appearance. We contrast two experimental paradigms on seven-class HAM10000 lesion classification using Ultralytics YOLO classifiers (YOLOv8n-cls, YOLO11n-cls, and YOLO26n-cls). Baseline training uses the original stratified HAM10000_classify split (8,012 train / 2,003 val images; light-skin appearance only). Combined training merges each original image with a deterministic CIELAB-recolored Fitzpatrick VI counterpart (16,024 / 4,006 images), optionally with augmentation v1 (×7 expansion; 112,168 / 28,042) or augmentation v2 (minority-class synthesis balanced to nv; 75,096 / 18,774). A third colour recipe, Qwen-sharp, transfers a warmer melanin-rich mean colour from three Qwen-Image-Edit smokes via a geometry-preserving LAB shift; it is not per-image generative recoloring.
+
+On baseline checkpoints, top-1 accuracy on the native light validation set reaches 0.905 (YOLO26, no augmentation), but the same models fall to 0.285–0.706 top-1 on a matched LAB-dark validation set (N=2,003)—drops of 18–61 percentage points without retraining. Combined-LAB training achieves 0.780–0.881 top-1 on mixed light+dark validation splits during training. A fair unified evaluation of all 18 light-only and combined-LAB checkpoints on the same light and LAB-dark validation sets (N=2,003 each) shows that combined training narrows the light–dark gap from 18–61 percentage points to under 3 percentage points for eight of nine configurations, while maintaining light-val top-1 of 0.858–0.885. The largest baseline collapse (YOLO26 + augmentation v2: 0.892 light → 0.285 dark) is reduced to 0.866 light / 0.837 dark under combined training (+55 percentage points of dark-val recovery). All nine combined Qwen-sharp models are now trained. Native mixed-val top-1 is 0.87693 / 0.87019 / 0.88193 without augmentation, 0.87843 / 0.88153 / 0.88050 under augmentation v1, and 0.80063 / 0.79024 / 0.79349 under augmentation v2 for YOLOv8, YOLO11, and YOLO26 respectively (YOLO26 augmentation v2 best at epoch 30, last-epoch 0.76398). Combined Qwen was not run on the 18-model fair light / LAB-dark pass. A 16-image Pipsqueak Fitzpatrick V–VI check of all 27 checkpoints is descriptive only and is not an evaluation of Fitzpatrick17k. This work is research software only and must not be used for clinical diagnosis.
+
+Keywords: HAM10000; skin lesion classification; algorithmic fairness; skin tone; YOLO; data augmentation; dermatoscopy; CIELAB; colour transfer.
+
+1. Introduction
+
+1.1 Motivation
+
+Computer-aided analysis of pigmented skin lesions has progressed rapidly on public benchmarks, yet dataset composition remains skewed toward lighter Fitzpatrick types (Fitzpatrick, 1988). Prior audits of dermatology image sets have repeatedly found that darker skin types are severely underrepresented, and that this imbalance propagates into measurable performance gaps at inference time (Kinyanjui et al., 2020; Groh et al., 2021; Daneshjou et al., 2022). A systematic review of publicly available skin cancer image datasets found that the large majority originate from populations in Europe, North America, and Oceania, with few datasets reporting Fitzpatrick skin type or ensuring adequate representation of darker skin (Wen et al., 2022). Related findings in facial-analysis systems outside dermatology show the same pattern: commercial classifiers trained on light-skin-dominant corpora perform worst on darker-skinned subjects (Buolamwini and Gebru, 2018). Skin cancer bias is not merely an academic concern. Melanoma and keratinocyte carcinomas remain among the most common cancers worldwide (Bray et al., 2018), and algorithmic bias has separately been documented in non-imaging clinical risk-prediction tools, underscoring that biased health-care algorithms are a general, not dermatology-specific, risk (Obermeyer et al., 2019).
+
+When models are trained exclusively on the native HAM10000 appearance distribution, strong validation scores may reflect familiarity with light-skin texture and illumination rather than lesion morphology alone. As we show below, this concern is not hypothetical. Baseline classifiers reaching up to 0.905 top-1 accuracy on their native light validation set fall to as low as 0.285 top-1 on a matched dark-only validation set—a drop of up to 61 percentage points without any change to the underlying model. We therefore ask: how much of reported performance is skin-tone specific, and can joint light-and-dark training mitigate that gap?
+
+1.2 Contributions
+
+This study extends the multi-YOLO HAM10000 pipeline with a bias-focused branch (Skin_Cancer_Bias). We synthesize Fitzpatrick VI counterparts for every HAM10000 image via a full-image CIELAB recolor (ΔL = −95, Δa = +12, Δb = +28; no_mask = 1 on all 10,015 production images), with no generative model and no lesion mask. We pair each original image with a _dark copy, train YOLOv8, YOLO11, and YOLO26 under no augmentation, augmentation v1 (×7), and augmentation v2 (balance to nv) on both light-only and combined-LAB data (18 checkpoints), and evaluate all 18 on identical light and LAB-dark validation sets (N = 2,003 each). As a third colour experiment we transfer a Qwen-Image-Edit mean via a geometry-preserving LAB shift, train all nine combined Qwen-sharp models (no augmentation finished 29 September 2026; augmentation v1 finished 9 October 2026; YOLO26 augmentation v2 finished 22 October 2026), and compare them to combined LAB on native mixed validation. Combined Qwen was not included in the 18-model fair pass. We also score all 27 checkpoints on a 16-image Pipsqueak Fitzpatrick V–VI set; that check is descriptive only and is not an evaluation of Fitzpatrick17k. This work is research software only and must not be used for clinical diagnosis.
+
+2. Background and Related Work
+
+2.1 HAM10000 and Skin Cancer Classification Benchmarks
+
+HAM10000 (Tschandl, Rosendahl, and Kittler, 2018) is one of the most widely used public dermatoscopic benchmarks. It provides more than 10,000 labeled lesion images across seven diagnostic categories and underlies much of the subsequent literature on automated lesion classification. The seven-class taxonomy used here—actinic keratoses and intraepithelial carcinoma (akiec), basal cell carcinoma (bcc), benign keratosis-like lesions (bkl), dermatofibroma (df), melanoma (mel), melanocytic nevi (nv), and vascular lesions (vasc)—also underlies the disease-classification track of the 2018 ISIC challenge, one of the largest public benchmarking efforts for dermoscopic image analysis (Codella et al., 2019). A broader systematic review of publicly available skin cancer datasets, including HAM10000, found that most originate from a narrow set of high-income regions and rarely document the skin-tone composition of their images (Wen et al., 2022). Deep convolutional networks have been shown to match dermatologist-level performance on curated skin cancer classification tasks (Esteva et al., 2017), which helped motivate broad interest in deploying such models for triage. Those results, however, were obtained on image collections that do not represent the global distribution of skin tones, so headline accuracy on HAM10000-style validation sets should not be read as evidence of skin-tone robustness.
+
+2.2 Fitzpatrick Skin Type and Bias in Dermoscopy AI
+
+The Fitzpatrick scale (Fitzpatrick, 1988) remains the conventional six-point language for describing sun-reactive skin types, from type I (always burns, never tans) to type VI (deeply pigmented, never burns). Several studies have quantified how dermatology datasets and classifiers behave across that scale. Adamson and Smith (2018) were among the first to flag that machine-learning-based skin disease classifiers risk perpetuating health-care disparities if their training data underrepresents skin of color. Kinyanjui et al. (2020) used the individual typology angle to estimate skin tone in the ISIC 2018 and SD-198 benchmarks and examined whether classifier accuracy correlated with estimated skin tone. Groh et al. (2021) introduced the Fitzpatrick17k dataset and evaluated deep networks explicitly across the six-point Fitzpatrick scale, reporting reduced performance on darker skin types. Daneshjou et al. (2022) curated the Diverse Dermatology Images (DDI) dataset—the first publicly available, pathologically confirmed dermatology image set balanced across skin tones—and showed that state-of-the-art models and even dermatologists underperform on dark skin tones and uncommon diseases, but that fine-tuning on diverse data substantially closes the gap.
+
+Outside dermatology, Buolamwini and Gebru (2018) demonstrated analogous accuracy disparities by skin type and gender in commercial facial analysis APIs, underscoring that this failure mode is not specific to any one imaging domain. Quantitative skin-tone estimation in this literature is commonly grounded in the individual typology angle (ITA), a CIELAB-derived measure originally proposed for cosmetic dermatology (Chardon, Cretois, and Hourseau, 1991) and later adopted for auditing dermatology datasets (Kinyanjui et al., 2020). Our work differs from this prior literature in that we do not rely on a large archive of independently acquired darker-skin dermatoscopy, which remains scarce in public dermatoscopic collections. Instead we generate dark-skin counterparts with a fully deterministic CIELAB channel shift toward Fitzpatrick VI, and use them both as a stress test and as additional training data. The motivation is the same as in Groh et al. (2021) and Daneshjou et al. (2022), but the protocol is photometric and geometry-preserving rather than based on newly collected clinical photographs. A 16-image Pipsqueak Fitzpatrick V–VI set is used later as a small real-image check; it is not a substitute for Fitzpatrick17k or DDI.
+
+2.3 YOLO Classifiers for Dermatoscopic Recognition
+
+Recent medical imaging work has moved from two-stage detect-then-classify pipelines toward single-stage detectors, beginning with YOLO (Redmon et al., 2016). The Ultralytics framework exposes that family for classification as well as detection (Ultralytics, 2024). We use the nano classification checkpoints YOLOv8n-cls, YOLO11n-cls, and YOLO26n-cls, initialized from ImageNet-pretrained weights (Deng et al., 2009) and fine-tuned on HAM10000-derived data under Ultralytics’ default optimizer settings (Kingma and Ba, 2015; Zhuang et al., 2021). Holding architecture family and training protocol fixed across light-only and combined regimes lets us attribute light–dark gaps to the training distribution rather than to a change of model class.
+
+2.4 Colour Transfer in CIELAB versus Generative Recoloring
+
+CIELAB is a device-independent colour space in which L encodes lightness and a, b encode opponent chromatic axes (CIE / ISO, 2019). Skin-tone audits in dermatology often operate in this space, for example via the individual typology angle (Chardon et al., 1991; Kinyanjui et al., 2020; Groh et al., 2021). A fixed per-channel offset in OpenCV CIELAB preserves lesion geometry and dermoscopic structure exactly, at the cost of also shifting lesion colour and of not synthesizing new anatomy, lighting, or imaging physics.
+
+Generative alternatives exist in this repository and in the broader literature—Stable Diffusion with ControlNet, InstructPix2Pix, Gemini image edit, and Qwen-Image-Edit—but they are a different scientific object. A generative editor can invent wrinkles, pores, hairs, or even change imaging domain from dermoscopy to a clinical close-up. That makes the resulting images look more “realistic” to a casual viewer while breaking the controlled stress-test logic that only colour should change. For the paper CIELAB corpus we therefore do not use Stable Diffusion, ControlNet, GANs, or any other generative image model. For the Qwen-sharp corpus we use Qwen-Image-Edit-2511 on three nevus smokes only, measure a shared LAB mean from those three edits, and apply that mean as a global shift to all 10,015 HAM10000 images. Original pixels stay in place. The Qwen model is a colour target, not a per-image generator of the training set. A full Qwen-Image-Edit pass over HAM10000 is infeasible on the development machine (about 55 minutes per image on Apple M1).
+
+2.5 Bias-Mitigation Methods in Dermatology AI
+
+Beyond auditing existing models, several recent works have proposed training-time interventions to reduce skin-tone disparities. Corbin and Marques (2023) combined post-hoc explainability techniques with minority oversampling to diagnose and reduce Fitzpatrick-type bias in skin lesion classifiers. Pakzad, Abhishek, and Hamarneh (2022) proposed CIRCLe, a representation-learning method that regularizes a classifier to produce similar latent features for the same diagnosis across different skin tones. Bevan and Atapour-Abarghouei (2022) combined automated skin-tone detection with debiasing strategies for melanoma classification, and Sheng et al. (2023) showed that neural-architecture choices, not only data and loss-function design, materially affect fairness outcomes on skin lesion datasets. Relative to these approaches, our combined-training strategy is comparatively simple: it changes only the training data distribution, leaving model architecture and loss function unmodified, which makes it straightforward to apply across the three YOLO generations evaluated here.
+
+2.6 Positioning of This Study
+
+Where prior fairness audits primarily measure disparity on existing, largely light-skin-dominant benchmarks, this study (i) reproduces that disparity on HAM10000 using modern YOLO classifiers, (ii) proposes a deterministic CIELAB recoloring pipeline to synthesize a matched dark-skin evaluation and training set, (iii) evaluates whether combined light-and-dark training can close the resulting gap under a controlled, identical-validation-set comparison, and (iv) asks whether replacing the paper CIELAB target with a Qwen-derived mean colour, while still preserving geometry, changes native mixed-validation accuracy. Combined Qwen is a colour-recipe experiment on mixed validation and on a 16-image real-image check; it is not a repeat of the 18-model fair evaluation.
+
+3. Materials and Methods
+
+3.1 Diagnostic Task and Classes
+
+We follow the standard seven HAM10000 codes: akiec, bcc, bkl, df, mel, nv, and vasc. All experiments use a folder-per-class Ultralytics classification layout with stratified 80/20 train–validation splits (seed 42). Top-1 accuracy, macro precision, and macro recall are computed from full validation forward passes with scikit-learn precision_recall_fscore_support using a macro average (Pedregosa et al., 2011). Augmentation v1 is a deterministic geometric and photometric expansion (Shorten and Khoshgoftaar, 2019); augmentation v2 balances minority classes to nv with the same transform pool rather than feature-space interpolation.
+
+3.2 Baseline (Light-Only) Data Regime
+
+HAM10000_classify is the native pipeline from the parent repository: 8,012 training and 2,003 validation dermatoscopic images at original appearance. Three augmentation variants are also used in the baseline study. No augmentation uses the native split only. Augmentation v1 is a deterministic ×7 geometric and photometric expansion (70,105 train / 14,021 val), writing the original plus six variants (horizontal flip, vertical flip, +8° and −8° rotation, brightness 1.12, brightness 0.88). Augmentation v2 is minority-class synthesis balanced to majority nv (46,935 train / 9,387 val), with uniform class prevalence at validation. Baseline models include YOLOv8, YOLO11, and YOLO26 (nano classification checkpoints), trained for 100 epochs and archived under models/ in the parent repository.
+
+3.3 Dark-Skin Synthesis and Combined Corpora
+
+Darkened images for the paper CIELAB pipeline are produced with recolor_skin_lab.py as a deterministic photometric transform, not a generative edit. Each RGB image from the stratified HAM10000_classify split is converted to OpenCV CIELAB (L, a, b encoded on [0, 255]). A constant Fitzpatrick VI offset is then added to every pixel, including the lesion. The production manifest at HAM10000_classify_dark/manifest.csv records no_mask = 1, fitzpatrick = VI, and (ΔL, Δa, Δb) = (−95, +12, +28) for all 10,015 images. The lowered L darkens the image; the positive a and b shifts move residual colour slightly toward red and yellow, consistent with a melanin-like bias. Values are clipped to [0, 255] and written back as JPEG (quality 95). Filenames, class folders, and the 80/20 split (seed 42) are unchanged, yielding 8,012 training and 2,003 validation images—one darkened counterpart per original. We did not use Stable Diffusion, ControlNet, inpainting, or ITA-based acceptance filtering for this corpus. An Otsu lesion-preservation mode exists in the same script (--preserve-lesion) but was not used for HAM10000_classify_dark.
+
+Combined datasets merge light and dark copies via combine_classify_datasets.py. Dark filenames receive a _dark suffix before the extension (for example ISIC_0024306.jpg becomes ISIC_0024306_dark.jpg) to avoid collisions. Augmentation v1 and v2 trees are built from those combined folders with the same scripts used on the light-only side, so class folders and split membership remain aligned.
+
+Table 1. Dataset sizes for baseline, combined-LAB, and Qwen-sharp regimes.
+
+Dataset                                              Train      Val     Notes
+HAM10000_classify (baseline)                         8,012     2,003    Light appearance only
+HAM10000_classify_dark                               8,012     2,003    LAB-recolored Fitzpatrick VI (stress test)
+HAM10000_classify_combined                          16,024     4,006    Light + LAB-dark pairs
+HAM10000_classify_combined_aug_v1                  112,168    28,042    Combined LAB + aug v1 (×7)
+HAM10000_classify_combined_aug_v2                   75,096    18,774    Combined LAB + aug v2 (balance to nv)
+HAM10000_classify_qwen_sharp_dark                    8,012     2,003    Qwen-mean LAB shift, geometry preserved
+HAM10000_classify_qwen_sharp_combined               16,024     4,006    Light + Qwen-sharp pairs
+HAM10000_classify_qwen_sharp_combined_aug_v1       112,168    28,042    Combined Qwen + aug v1; training complete
+HAM10000_classify_qwen_sharp_combined_aug_v2        75,096    18,774    Combined Qwen + aug v2; training complete
+
+3.4 Experiment 3: Qwen-Sharp Colour Transfer
+
+The paper CIELAB pipeline produces a usable but somewhat cool or grey dark-skin appearance. Experiment 3 asks whether a more realistic melanin-rich colour, taken from a generative editor, can be applied without letting that editor invent wrinkles, pores, or other high-frequency texture. We do not generate all 10,015 HAM10000 images with Qwen.
+
+Stage 1 uses three smokes only. Qwen-Image-Edit-2511 is run via mflux on three nevus images: ISIC_0024314, ISIC_0024347, and ISIC_0024354. The prompt instructs a Fitzpatrick VI appearance while keeping the lesion. Shared decode settings are 20 steps, guidance 2.5, seed 42, 600×450, 4-bit. These three edits are used solely as a colour target. The shared OpenCV LAB mean measured from the three Qwen smokes is L = 70.316, a = 148.687, b = 153.124, matching HAM10000_classify_qwen_sharp_dark/data.yaml.
+
+Stage 2 applies a mean-only LAB shift to every original pixel, with no blur and no lesion mask: out_LAB = orig_LAB + (μ_Qwen − μ_orig). The implementation is sharp_qwen_color in scripts/qwen_keep_structure.py, applied at dataset scale by scripts/build_ham10000_qwen_sharp.py. Original geometry (hairs, gel, pigment network) is therefore unchanged; only global colour is transferred.
+
+The Stage 2 tree is HAM10000_classify_qwen_sharp_dark (8,012 / 2,003). It is paired with the original light images using the same _dark suffix convention as the LAB combined set, yielding HAM10000_classify_qwen_sharp_combined (16,024 / 4,006). Augmentation v1 (×7 all classes) and augmentation v2 (balance to nv) trees are built with the same scripts as the LAB combined-aug corpora.
+
+Qwen training uses 100 epochs, input 224×224, batch size 32 (not 64), and Apple MPS. No-augmentation combined-Qwen training finished 29 September 2026 (YOLO26 last among the three). Sequential augmentation-v1 training finished 9 October 2026 with YOLO26. Sequential augmentation-v2 training finished 22 October 2026 with YOLO26 (best 0.79349 at epoch 30; last 0.76398). There is no 18-model fair evaluation of Qwen-sharp checkpoints on the LAB light / dark validation pair: fair_18models_summary.csv contains only light-only and combined-LAB rows.
+
+3.5 Training Protocol (Combined Branch)
+
+Combined LAB runs use the same Ultralytics defaults as the baseline study unless noted: yolov8n-cls.pt, yolo11n-cls.pt, or yolo26n-cls.pt; 100 epochs; input 224×224; batch size 64; Apple MPS or CUDA autodetection. Scripts train_yolov8_combined*.py, train_yolo11_combined*.py, and train_yolo26_combined*.py write live artifacts to training_runs_* and mirror best.pt, last.pt, results.csv/png, and confusion matrices to trained_results/ upon completion. Combined Qwen-sharp runs use the same epoch count and input size but batch size 32 on MPS, as noted above.
+
+3.6 Evaluation Protocols
+
+We report four evaluation settings, plus the Pipsqueak real-image check.
+
+Setting 1 is native training validation: each model’s own validation split from training (results.csv best top-1). These splits differ in size, class priors, and skin-tone mixture; they are not directly rank-comparable across regimes.
+
+Setting 2 is fair unified inference: all 18 LAB checkpoints (nine light-only + nine combined LAB) evaluated on HAM10000_classify/val (light, N = 2,003) and HAM10000_classify_dark/val (LAB-dark, N = 2,003) via scripts/eval_fair_18models.py. This is the primary comparison for skin-tone robustness of paper CIELAB combined training. Combined Qwen is not in this table.
+
+Setting 3 is the baseline stress test: the nine light-only checkpoints on light versus LAB-dark validation, which is a subset of the fair evaluation.
+
+Setting 4 is light-only checkpoints on combined validation: the same nine light-only weights scored on HAM10000_classify_combined/val and HAM10000_classify_qwen_sharp_combined/val (N = 4,006 each), from results/lightonly_on_combined_val_summary.csv. This measures what happens when a light-only model is asked to classify a mixed light-and-dark set it never saw in training.
+
+The Pipsqueak check scores all 27 checkpoints on 16 Fitzpatrick V–VI clinical photographs (9 melanoma, 7 nevus) with the same protocol as eval_pipsquek.py / eval_pipsquek_all_checkpoints.py. Fifteen images are sourced from Fitzpatrick17k labels and one from ISIC; the set itself is the Pipsqueak folder (data/Pipsquek/), not the full Fitzpatrick17k tree. With n = 16 the differences are descriptive only. Pipsqueak additionally reports melanoma recall and nevus recall.
+
+4. Results
+
+4.1 Baseline Light-Only Training (Prior Work)
+
+Table 2 summarizes best validation top-1 accuracy from the original multi-YOLO study on light-only HAM10000 splits (parent repository models/). These are native training-validation scores, not the later fair-inference pass. YOLO26 without augmentation is the strongest light-only result at 0.905. Augmentation v2 is lower for YOLOv8 and YOLO11 (0.833 and 0.835), consistent with a deliberate trade of overall top-1 for class balance. YOLO26 with augmentation v1 is the weakest native light result at 0.825.
+
+Table 2. Baseline training: best top-1 on native light validation (HAM10000_classify/val, N = 2,003).
+
+Architecture     No aug     Aug v1     Aug v2
+YOLOv8            0.887      0.885      0.833
+YOLO11            0.883      0.887      0.835
+YOLO26            0.905      0.825      0.856
+
+4.2 Skin-Tone Stress Test without Retraining
+
+Table 3 shows the nine baseline checkpoints evaluated on matched light and LAB-dark validation sets (inference only; N = 2,003 each). A consistent accuracy collapse on dark skin occurs despite strong light-skin performance, echoing the disparities reported on real dermatology images by Groh et al. (2021) and Daneshjou et al. (2022). The largest absolute drop occurs for YOLO26 + augmentation v2 (0.892 → 0.285, Δ = −0.607). Even the strongest baseline (YOLO26, no augmentation) loses 23.2 percentage points under the dark stress test. Macro precision on dark validation falls with top-1, and in several rows is more severe than the top-1 drop, indicating that errors are not confined to a single majority class.
+
+Table 3. Baseline checkpoints: fair inference on light versus LAB-dark validation (no retraining).
+
+Model      Setting     Light top-1     Dark top-1      Δ         Macro P (L / D)
+YOLOv8     No aug      0.891           0.706          −0.185     0.827 / 0.673
+YOLOv8     Aug v1      0.889           0.691          −0.198     0.855 / 0.603
+YOLOv8     Aug v2      0.891           0.573          −0.318     0.819 / 0.397
+YOLO11     No aug      0.883           0.667          −0.215     0.829 / 0.487
+YOLO11     Aug v1      0.889           0.685          −0.204     0.898 / 0.601
+YOLO11     Aug v2      0.892           0.551          −0.341     0.860 / 0.421
+YOLO26     No aug      0.905           0.673          −0.232     0.858 / 0.509
+YOLO26     Aug v1      0.829           0.654          −0.175     0.758 / 0.499
+YOLO26     Aug v2      0.892           0.285          −0.607     0.847 / 0.356
+
+4.3 Combined-LAB Training on Native Mixed Validation
+
+Table 4 reports best validation top-1 from combined-LAB training on each model’s native mixed validation split. All nine combined-LAB configurations completed 100 epochs. Combined no-augmentation and augmentation v1 runs cluster near 0.87–0.88 top-1 on mixed validation. Combined augmentation v2 yields lower best top-1 (0.780–0.794), consistent with the baseline study where aggressive balanced augmentation trades top-1 for class balance. These mixed-val numbers should not be ranked against Table 2: the validation sets differ in size and in skin-tone mixture.
+
+Table 4. Combined light+LAB-dark training: best validation top-1 on native mixed validation splits.
+
+Architecture     Setting     Val size      Best epoch     Top-1
+YOLOv8           No aug        4,006              52      0.881
+YOLOv8           Aug v1       28,042             100      0.872
+YOLOv8           Aug v2       18,774              14      0.788
+YOLO11           No aug        4,006              89      0.860
+YOLO11           Aug v1       28,042             100      0.875
+YOLO11           Aug v2       18,774              15      0.780
+YOLO26           No aug        4,006              86      0.880
+YOLO26           Aug v1       28,042             100      0.877
+YOLO26           Aug v2       18,774              14      0.794
+
+4.4 Fair Unified Evaluation of All 18 LAB Models
+
+Table 5 is the primary comparison: every light-only and combined-LAB checkpoint evaluated on the same light and LAB-dark validation sets (N = 2,003 per split). Combined training improves dark-val top-1 by +17 to +55 percentage points across all nine pairs and shrinks the light–dark gap from 18–61 percentage points to under 3 percentage points for eight of nine combined configurations (YOLOv8 augmentation v2 is the exception at −3.3 percentage points). Light-val top-1 stays in 0.858–0.885; YOLO26 + augmentation v1 exceeds its light-only counterpart (0.885 versus 0.829). The worst baseline dark-val, YOLO26 augmentation v2 at 0.285, recovers to 0.837.
+
+Table 5. Fair inference comparison: all 18 LAB models on identical validation sets (N = 2,003 per split). Combined Qwen is not in this table.
+
+Arch      Aug        Training        Light top-1     Dark top-1      Δ         Dark gain vs baseline
+YOLOv8    No aug     Light-only      0.891           0.706          −0.185     —
+YOLOv8    No aug     Combined LAB    0.884           0.878          −0.006     +0.172
+YOLOv8    Aug v1     Light-only      0.889           0.691          −0.198     —
+YOLOv8    Aug v1     Combined LAB    0.878           0.864          −0.014     +0.173
+YOLOv8    Aug v2     Light-only      0.891           0.573          −0.318     —
+YOLOv8    Aug v2     Combined LAB    0.858           0.824          −0.033     +0.251
+YOLO11    No aug     Light-only      0.883           0.667          −0.215     —
+YOLO11    No aug     Combined LAB    0.872           0.847          −0.025     +0.180
+YOLO11    Aug v1     Light-only      0.889           0.685          −0.204     —
+YOLO11    Aug v1     Combined LAB    0.880           0.874          −0.006     +0.189
+YOLO11    Aug v2     Light-only      0.892           0.551          −0.341     —
+YOLO11    Aug v2     Combined LAB    0.863           0.845          −0.018     +0.294
+YOLO26    No aug     Light-only      0.905           0.673          −0.232     —
+YOLO26    No aug     Combined LAB    0.884           0.877          −0.007     +0.204
+YOLO26    Aug v1     Light-only      0.829           0.654          −0.175     —
+YOLO26    Aug v1     Combined LAB    0.885           0.872          −0.013     +0.218
+YOLO26    Aug v2     Light-only      0.892           0.285          −0.607     —
+YOLO26    Aug v2     Combined LAB    0.866           0.837          −0.028     +0.552
+
+4.5 Macro Precision and Recall (Fair Evaluation)
+
+Table 6 reports macro-averaged precision and recall from the same fair evaluation pass. Combined models show substantially higher dark-val macro precision (for example YOLOv8 no augmentation: 0.673 → 0.840) and macro recall (0.341 → 0.728), indicating more balanced per-class behavior under darker appearance rather than a majority-class shortcut. Dark-val macro recall remains the more stubborn quantity: even combined models sit in a roughly 0.68–0.77 band, well below light-val recall. Augmentation v2 combined models have the highest dark-val macro recall (0.756–0.774) despite lower overall top-1, which is the expected signature of balancing minority classes.
+
+Table 6. Macro precision and recall on light / dark validation (fair evaluation).
+
+Arch      Aug        Training        Light P     Dark P     Light R     Dark R
+YOLOv8    No aug     Light-only      0.827       0.673      0.784       0.341
+YOLOv8    No aug     Combined LAB    0.866       0.840      0.760       0.728
+YOLOv8    Aug v1     Light-only      0.855       0.603      0.770       0.306
+YOLOv8    Aug v1     Combined LAB    0.873       0.852      0.732       0.678
+YOLOv8    Aug v2     Light-only      0.819       0.397      0.813       0.511
+YOLOv8    Aug v2     Combined LAB    0.772       0.708      0.812       0.762
+YOLO11    No aug     Light-only      0.829       0.487      0.764       0.270
+YOLO11    No aug     Combined LAB    0.833       0.793      0.746       0.676
+YOLO11    Aug v1     Light-only      0.898       0.601      0.756       0.306
+YOLO11    Aug v1     Combined LAB    0.868       0.855      0.733       0.696
+YOLO11    Aug v2     Light-only      0.860       0.421      0.822       0.488
+YOLO11    Aug v2     Combined LAB    0.795       0.750      0.785       0.756
+YOLO26    No aug     Light-only      0.858       0.509      0.806       0.358
+YOLO26    No aug     Combined LAB    0.868       0.853      0.764       0.730
+YOLO26    Aug v1     Light-only      0.758       0.499      0.702       0.396
+YOLO26    Aug v1     Combined LAB    0.882       0.862      0.756       0.705
+YOLO26    Aug v2     Light-only      0.847       0.356      0.793       0.517
+YOLO26    Aug v2     Combined LAB    0.803       0.747      0.809       0.774
+
+4.6 Light-Only Checkpoints on Combined Validation
+
+Table 7 reports the nine light-only checkpoints on the two combined validation trees (N = 4,006 each): original light images mixed with either LAB-dark or Qwen-sharp counterparts. This is not a fair light-versus-dark comparison of the kind in Table 5; it asks how much a light-only model loses when half the validation set is a darkened copy of the same lesions. Top-1 on combined-LAB validation ranges from 0.588 (YOLO26 augmentation v2) to 0.799 (YOLOv8 no augmentation). The same weights are slightly higher on combined-Qwen validation in eight of nine rows (YOLO11 no augmentation is the exception: 0.775 LAB versus 0.773 Qwen). YOLO26 augmentation v2 remains the weakest light-only transfer (0.588 LAB / 0.641 Qwen), matching its collapse on LAB-dark-only validation in Table 3. These numbers confirm that the fairness problem is not an artifact of evaluating on a dark-only split: mixing dark copies into the original validation set is already enough to drop a 0.89–0.90 light-only model into the 0.59–0.81 band.
+
+Table 7. Light-only checkpoints on combined validation (N = 4,006). Source: lightonly_on_combined_val_summary.csv.
+
+Arch      Aug        Combined LAB top-1     Combined Qwen top-1     LAB macro P / R     Qwen macro P / R
+YOLOv8    No aug     0.799                  0.808                   0.747 / 0.562       0.747 / 0.605
+YOLOv8    Aug v1     0.790                  0.803                   0.748 / 0.538       0.761 / 0.577
+YOLOv8    Aug v2     0.732                  0.764                   0.545 / 0.662       0.595 / 0.707
+YOLO11    No aug     0.775                  0.773                   0.715 / 0.517       0.734 / 0.522
+YOLO11    Aug v1     0.787                  0.800                   0.773 / 0.531       0.793 / 0.564
+YOLO11    Aug v2     0.721                  0.741                   0.579 / 0.655       0.627 / 0.675
+YOLO26    No aug     0.789                  0.802                   0.692 / 0.582       0.717 / 0.608
+YOLO26    Aug v1     0.741                  0.758                   0.604 / 0.549       0.621 / 0.558
+YOLO26    Aug v2     0.588                  0.641                   0.489 / 0.655       0.492 / 0.706
+
+4.7 Combined Qwen-Sharp versus Combined LAB (Native Mixed Validation)
+
+Table 8 compares combined-LAB and combined-Qwen-sharp training on each model’s native mixed validation split. Both regimes pair the same original HAM10000 images with a dark counterpart; only the dark colour recipe differs. Best top-1 is taken from each run’s results.csv. All nine Qwen-sharp combined runs are finished.
+
+Without augmentation, Qwen-sharp is close to paper CIELAB: YOLOv8 is 0.45 percentage points lower, YOLO11 gains 1.05 percentage points, and YOLO26 is 0.15 percentage points higher. Augmentation v1 is slightly higher for Qwen-sharp on all three architectures (0.3–0.7 percentage points). Augmentation v2 is lower for both colour recipes, with earlier best epochs; YOLO26 Qwen-sharp best is 0.79349 at epoch 30 and last-epoch top-1 is 0.76398. These are native mixed-validation scores, not a repeat of Table 5. No CSV in this repository reports combined Qwen-sharp weights on HAM10000_classify/val versus HAM10000_classify_dark/val.
+
+Table 8. Combined LAB versus Combined Qwen-sharp: best native mixed-val top-1. Δ = Qwen − LAB.
+
+Arch      Setting     LAB top-1     LAB ep     Qwen top-1     Qwen ep     Δ
+YOLOv8    No aug      0.88143          52      0.87693           100     −0.00450
+YOLO11    No aug      0.85971          89      0.87019           100     +0.01048
+YOLO26    No aug      0.88043          86      0.88193            97     +0.00150
+YOLOv8    Aug v1      0.87173         100      0.87843           100     +0.00670
+YOLO11    Aug v1      0.87479         100      0.88153           100     +0.00674
+YOLO26    Aug v1      0.87736         100      0.88050           100     +0.00314
+YOLOv8    Aug v2      0.78774          14      0.80063            12     +0.01289
+YOLO11    Aug v2      0.78023          15      0.79024            25     +0.01001
+YOLO26    Aug v2      0.79429          14      0.79349            30     −0.00080
+
+4.8 Pipsqueak Real Fitzpatrick V–VI Check (n = 16)
+
+Table 9 reports all 27 checkpoints on 16 real Fitzpatrick V–VI photographs (9 melanoma, 7 nevus), using results/fitzpatrick_all_checkpoints.csv. Labels are 15 Fitzpatrick17k images plus 1 ISIC image; the evaluation set is the Pipsqueak folder, not Fitzpatrick17k as a whole. With n = 16 these differences are descriptive only.
+
+Top-1 stays low (0.062–0.500). The highest cell is YOLO11 combined Qwen-sharp augmentation v1 at 0.500, with melanoma recall still 0.111. Several light-only rows look competitive on top-1 only because they predict nv almost exclusively (YOLOv8 light-only no augmentation: 0.438 top-1, melanoma recall 0.000, 14 of 16 predicted nv). Melanoma recall is 0.000 in 20 of 27 rows. Combined LAB versus Qwen-sharp does not form a consistent ranking. We do not claim that Qwen-sharp closed the Table 5 fair gap; that evaluation remains LAB-combined only.
+
+Table 9. Pipsqueak Fitzpatrick V–VI (n = 16; 9 melanoma, 7 nevus). All 27 checkpoints. Descriptive only.
+
+Arch      Aug        Training                 Top-1     Melanoma recall     NV recall     Predictions
+YOLOv8    No aug     Light-only               0.438     0.000               1.000         bkl=2 nv=14
+YOLOv8    No aug     Combined LAB             0.188     0.000               0.429         bkl=9 nv=7
+YOLOv8    No aug     Combined Qwen-sharp      0.188     0.000               0.429         bkl=8 nv=8
+YOLOv8    Aug v1     Light-only               0.312     0.000               0.714         bkl=9 nv=7
+YOLOv8    Aug v1     Combined LAB             0.312     0.000               0.714         bkl=7 nv=9
+YOLOv8    Aug v1     Combined Qwen-sharp      0.312     0.000               0.714         bkl=5 df=2 nv=9
+YOLOv8    Aug v2     Light-only               0.188     0.000               0.429         bkl=10 nv=6
+YOLOv8    Aug v2     Combined LAB             0.188     0.000               0.429         bkl=10 nv=6
+YOLOv8    Aug v2     Combined Qwen-sharp      0.188     0.000               0.429         bkl=9 df=1 nv=6
+YOLO11    No aug     Light-only               0.125     0.000               0.286         akiec=1 bkl=6 nv=9
+YOLO11    No aug     Combined LAB             0.375     0.111               0.714         akiec=1 bkl=5 mel=1 nv=9
+YOLO11    No aug     Combined Qwen-sharp      0.188     0.000               0.429         bkl=8 nv=8
+YOLO11    Aug v1     Light-only               0.375     0.111               0.714         bkl=1 mel=3 nv=12
+YOLO11    Aug v1     Combined LAB             0.312     0.000               0.714         bkl=7 nv=9
+YOLO11    Aug v1     Combined Qwen-sharp      0.500     0.111               1.000         bkl=2 mel=1 nv=13
+YOLO11    Aug v2     Light-only               0.188     0.111               0.286         bkl=9 df=1 mel=1 nv=5
+YOLO11    Aug v2     Combined LAB             0.125     0.000               0.286         bkl=10 nv=6
+YOLO11    Aug v2     Combined Qwen-sharp      0.125     0.000               0.286         bkl=8 nv=8
+YOLO26    No aug     Light-only               0.062     0.000               0.143         bkl=11 df=1 nv=4
+YOLO26    No aug     Combined LAB             0.250     0.000               0.571         akiec=1 bkl=4 nv=11
+YOLO26    No aug     Combined Qwen-sharp      0.312     0.111               0.571         bkl=6 mel=1 nv=9
+YOLO26    Aug v1     Light-only               0.250     0.222               0.286         bkl=9 mel=2 nv=5
+YOLO26    Aug v1     Combined LAB             0.312     0.000               0.714         bkl=6 nv=10
+YOLO26    Aug v1     Combined Qwen-sharp      0.312     0.000               0.714         akiec=1 bkl=4 df=1 nv=10
+YOLO26    Aug v2     Light-only               0.188     0.000               0.429         bkl=11 nv=5
+YOLO26    Aug v2     Combined LAB             0.250     0.111               0.429         bkl=10 mel=1 nv=5
+YOLO26    Aug v2     Combined Qwen-sharp      0.188     0.000               0.429         bkl=9 nv=7
+
+5. Discussion
+
+5.1 Why Baseline Accuracy Is Misleading for Fairness
+
+High top-1 scores on HAM10000_classify/val (up to 0.905) coexist with top-1 scores as low as 0.285 on dark validation for the same architecture under augmentation v2. Single-number leaderboard metrics on a light-skewed validation set are insufficient for skin-tone robustness analysis—a conclusion consistent with prior audits showing that aggregate accuracy on light-skin-dominant benchmarks can mask large subgroup disparities (Buolamwini and Gebru, 2018; Groh et al., 2021; Daneshjou et al., 2022). The light-only combined-val results in Table 7 make the same point without requiring a dark-only split: adding darkened copies of the original lesions is enough to erase much of the headline accuracy.
+
+5.2 Combined Training Closes the Fairness Gap on Synthetic Dark Skin
+
+Fair evaluation demonstrates that joint light-and-dark training is effective for the paper CIELAB stress test. Dark-val top-1 rises from 0.55–0.71 (baseline, excluding the YOLO26 augmentation-v2 collapse) to 0.82–0.88 (combined) for most configurations, with light-val performance preserved within a few percentage points. This mirrors the finding of Daneshjou et al. (2022) that fine-tuning on skin-tone-diverse data can close most of the light–dark performance gap, though our approach reaches a comparable outcome using photometric rather than newly collected dark-skin images. The YOLO26 + augmentation v1 case is notable: combined training improves both light-val (0.829 → 0.885) and dark-val (0.654 → 0.872) relative to the baseline checkpoint, suggesting that light-only augmentation v1 can interact poorly with YOLO26 while combined data restores generalization. The most dramatic recovery remains YOLO26 + augmentation v2 (dark top-1 0.285 → 0.837).
+
+5.3 Trade-offs and Augmentation Effects
+
+Combined augmentation v1 requires substantially longer training (about 52 hours for YOLOv8 on Apple M1 versus about 11 hours for combined no augmentation) with modest mixed-val movement (0.881 → 0.872 for YOLOv8 LAB). Combined augmentation v2 yields the lowest mixed-val top-1 (0.780–0.794 LAB; 0.790–0.801 Qwen) but still outperforms baseline models on dark validation in fair evaluation (0.824–0.845 dark top-1 versus 0.285–0.573 for baseline augmentation v2). Native training-validation metrics (Tables 4 and 8) should not be compared directly to baseline Table 2; Table 5 is the authoritative cross-regime comparison for LAB combined training.
+
+5.4 Qwen-Sharp Colour versus Paper CIELAB
+
+The Qwen-derived target is warmer and redder than the paper CIELAB Fitzpatrick VI shift, because it is measured from three generative smokes rather than a hand-chosen LAB offset. On native mixed validation that colour change does not produce a large accuracy movement (Table 8): most architecture–augmentation pairs move by about one percentage point or less. Those mixed-val sets still use synthetic dark counterparts of the same lesion IDs, so similar top-1 is expected if models mainly learn lesion morphology plus a global colour cue. The 16-image Pipsqueak check is the only real Fitzpatrick V–VI evidence reported here and is too small for strong claims. Combined Qwen was not evaluated on the matched light / LAB-dark pair in Table 5.
+
+6. Limitations
+
+The dark-skin images used for training and for the fair evaluation are synthetic. A global CIELAB offset (ΔL = −95, Δa = +12, Δb = +28) darkens the entire image, including the lesion. It does not capture real demographic imaging diversity, pigment-network appearance, or acquisition physics of dark-skin dermoscopy, and cannot substitute for real images of patients with darker skin as used in resources such as the DDI dataset (Daneshjou et al., 2022) and Fitzpatrick17k (Groh et al., 2021).
+
+The Qwen-sharp corpus is a global mean LAB transfer from three nevus edits, not per-image Qwen generation. The resulting images remain recolored HAM10000 photographs, not independently acquired darker-skin dermatoscopy. Dark validation uses recolored versions of the same lesion IDs, not independent darker-skin cohorts, so paired light/dark comparison can overstate robustness relative to a true domain shift.
+
+The Pipsqueak check has n = 16, is too small for statistical claims, and is not an evaluation of Fitzpatrick17k. Melanoma recall remains poor under light-only, combined LAB, and combined Qwen-sharp. There is no prospective clinical validation: HAM10000 image-level labels are used without biopsy-confirmed deployment testing. Combined Qwen checkpoints were not run through the 18-model fair light / LAB-dark protocol, so colour-recipe comparisons on that protocol are not available. Combined augmentation v1 training is about five times longer than combined no augmentation.
+
+7. Conclusion
+
+Training exclusively on native HAM10000 appearance yields strong light-validation accuracy (up to 0.905) but substantial degradation under a deterministic dark-skin stress test (drops of 18–61 percentage points). Combined light-and-dark LAB training across YOLOv8, YOLO11, and YOLO26 reduces the light–dark top-1 gap to under 3 percentage points for eight of nine configurations on fair unified evaluation, while maintaining light-val top-1 of 0.858–0.885. The most dramatic recovery is YOLO26 + augmentation v2 (dark top-1: 0.285 → 0.837). Replacing paper CIELAB with a Qwen-derived mean colour transfer yields mixed-val top-1 within about one percentage point of combined LAB; all nine Qwen combined runs are complete, including YOLO26 augmentation v2 at 0.79349 best (epoch 30) and 0.76398 last. Combined Qwen was not included in the 18-model fair pass. A 16-image Pipsqueak check of all 27 checkpoints remains too small to claim a real-world dark-skin improvement, and melanoma recall stays poor.
+
+Future work should run a fair light/dark evaluation of the Qwen-sharp checkpoints if a matched Qwen-dark validation set is defined, evaluate on larger external cohorts with real Fitzpatrick diversity such as DDI or Fitzpatrick17k, report per-class disaggregated metrics, and compare this data-level intervention against representation-learning and architecture-level debiasing methods on the same combined benchmark. This work is research software only and must not be used for clinical diagnosis.
+
+8. Reproducibility
+
+All artifacts reside in Skin_Cancer_Bias/ unless noted.
+
+Training scripts: scripts/train_yolov8_combined*.py, scripts/train_yolo11_combined*.py, scripts/train_yolo26_combined*.py, and the Qwen-sharp training runs under training_runs_yolo*_qwen_sharp_combined*.
+
+Data: scripts/recolor_skin_lab.py, scripts/combine_classify_datasets.py, scripts/build_classify_aug_v1.py, scripts/build_classify_aug_v2.py. Production LAB dark manifest: HAM10000_classify_dark/manifest.csv (fitzpatrick VI, no_mask = 1, ΔL = −95, Δa = +12, Δb = +28).
+
+Qwen-sharp data: scripts/qwen_keep_structure.py (sharp_qwen_color), scripts/build_ham10000_qwen_sharp.py. Qwen target mean LAB (OpenCV): L = 70.316, a = 148.687, b = 153.124.
+
+Evaluation: scripts/eval_fair_18models.py, scripts/plot_fair_18models_comparison.py, scripts/plot_skin_tone_comparison.py, scripts/plot_qwen_vs_lab_combined.py, scripts/eval_pipsquek.py, scripts/eval_pipsquek_qwen_vs_lab.py, scripts/eval_pipsquek_all_checkpoints.py.
+
+Results CSV: results/fair_18models_summary.csv, results/lightonly_on_combined_val_summary.csv, results/fitzpatrick_all_checkpoints.csv, results/skin_tone_comparison.csv, data/darkened/qwen_vs_lab_combined_compare/qwen_vs_lab_combined_metrics.csv, and trained_results/*/results.csv. YOLO26 Qwen-sharp augmentation v2 lives at trained_results/ham10000_classify_qwen_sharp_combined_aug_v2_y26_augv2_mps/ (finished 22 October 2026).
+
+Weights: trained_results/*/best.pt (combined LAB and combined Qwen-sharp); parent models/*.pt (baseline).
+
+Plots exist on disk under results/, trained_results/, and docs/figures/ but are omitted from this paste-ready text.
+
+Bibliography
+
+Tschandl, P., Rosendahl, C., and Kittler, H. The HAM10000 dataset, a large collection of multi-source dermatoscopic images of common pigmented skin lesions. Scientific Data, vol. 5, 180161, 2018.
+
+Ultralytics. YOLO documentation — classification mode. https://docs.ultralytics.com/tasks/classify/, accessed 2026.
+
+Fitzpatrick, T. B. The validity and practicality of sun-reactive skin types I through VI. Archives of Dermatology, vol. 124, no. 6, pp. 869–871, 1988.
+
+Esteva, A., Kuprel, B., Novoa, R. A., Ko, J., Swetter, S. M., Blau, H. M., and Thrun, S. Dermatologist-level classification of skin cancer with deep neural networks. Nature, vol. 542, no. 7639, pp. 115–118, 2017.
+
+Adamson, A. S., and Smith, A. Machine learning and health care disparities in dermatology. JAMA Dermatology, vol. 154, no. 11, pp. 1247–1248, 2018.
+
+Kinyanjui, N. M., Odonga, T., Cintas, C., Codella, N. C. F., Panda, R., Sattigeri, P., and Varshney, K. R. Fairness of classifiers across skin tones in dermatology. In Medical Image Computing and Computer Assisted Intervention — MICCAI 2020, Lecture Notes in Computer Science, vol. 12266, Springer, Cham, 2020, pp. 320–329.
+
+Groh, M., Harris, C., Soenksen, L., Lau, F., Han, R., Kim, A., Koochek, A., and Badri, O. Evaluating deep neural networks trained on clinical images in dermatology with the Fitzpatrick 17k dataset. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) Workshops, 2021, pp. 1820–1828.
+
+Daneshjou, R., Vodrahalli, K., Novoa, R. A., Jenkins, M., Liang, W., Rotemberg, V., Ko, J., Swetter, S. M., Bailey, E. E., Gevaert, O., Mukherjee, P., Phung, M., Yekrang, K., Fong, B., Sahasrabudhe, R., Allerup, J. A. C., Okata-Karigane, U., Zou, J., and Chiou, A. S. Disparities in dermatology AI performance on a diverse, curated clinical image set. Science Advances, vol. 8, no. 32, eabq6147, 2022.
+
+Buolamwini, J., and Gebru, T. Gender shades: Intersectional accuracy disparities in commercial gender classification. In Proceedings of the 1st Conference on Fairness, Accountability and Transparency, PMLR vol. 81, 2018, pp. 77–91.
+
+Codella, N. C. F., Rotemberg, V., Tschandl, P., Celebi, M. E., Dusza, S., Gutman, D., Helba, B., Kalloo, A., Liopyris, K., Marchetti, M., Kittler, H., and Halpern, A. Skin lesion analysis toward melanoma detection 2018: A challenge hosted by the International Skin Imaging Collaboration (ISIC). arXiv preprint arXiv:1902.03368, 2019.
+
+Redmon, J., Divvala, S., Girshick, R., and Farhadi, A. You only look once: Unified, real-time object detection. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 2016, pp. 779–788.
+
+Shorten, C., and Khoshgoftaar, T. M. A survey on image data augmentation for deep learning. Journal of Big Data, vol. 6, no. 1, article 60, 2019.
+
+Chawla, N. V., Bowyer, K. W., Hall, L. O., and Kegelmeyer, W. P. SMOTE: Synthetic minority over-sampling technique. Journal of Artificial Intelligence Research, vol. 16, pp. 321–357, 2002.
+
+International Commission on Illumination (CIE) / ISO. Colorimetry — Part 4: CIE 1976 L*a*b* colour space. ISO/CIE 11664-4:2019, 2019.
+
+Wen, D., Khan, S. M., Xu, A. J., Ibrahim, H., Smith, L., Caballero, J., Zepeda, L., de Blas Pérez, C., Denniston, A. K., Liu, X., and Matin, R. N. Characteristics of publicly available skin cancer image datasets: A systematic review. The Lancet Digital Health, vol. 4, no. 1, pp. e64–e74, 2022.
+
+Deng, J., Dong, W., Socher, R., Li, L.-J., Li, K., and Fei-Fei, L. ImageNet: A large-scale hierarchical image database. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 2009, pp. 248–255.
+
+He, K., Zhang, X., Ren, S., and Sun, J. Deep residual learning for image recognition. In Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR), 2016, pp. 770–778.
+
+Zhuang, F., Qi, Z., Duan, K., Xi, D., Zhu, Y., Zhu, H., Xiong, H., and He, Q. A comprehensive survey on transfer learning. Proceedings of the IEEE, vol. 109, no. 1, pp. 43–76, 2021.
+
+Obermeyer, Z., Powers, B., Vogeli, C., and Mullainathan, S. Dissecting racial bias in an algorithm used to manage the health of populations. Science, vol. 366, no. 6464, pp. 447–453, 2019.
+
+Chardon, A., Cretois, I., and Hourseau, C. Skin colour typology and suntanning pathways. International Journal of Cosmetic Science, vol. 13, no. 4, pp. 191–208, 1991.
+
+Corbin, A., and Marques, O. Assessing bias in skin lesion classifiers with contemporary deep learning and post-hoc explainability techniques. IEEE Access, vol. 11, pp. 78339–78352, 2023.
+
+Bray, F., Ferlay, J., Soerjomataram, I., Siegel, R. L., Torre, L. A., and Jemal, A. Global cancer statistics 2018: GLOBOCAN estimates of incidence and mortality worldwide for 36 cancers in 185 countries. CA: A Cancer Journal for Clinicians, vol. 68, no. 6, pp. 394–424, 2018.
+
+Pakzad, A., Abhishek, K., and Hamarneh, G. CIRCLe: Color invariant representation learning for unbiased classification of skin lesions. In Proceedings of the 17th European Conference on Computer Vision (ECCV) — ISIC Skin Image Analysis Workshop, Lecture Notes in Computer Science, vol. 13804, Springer, Cham, 2022, pp. 203–219.
+
+Bevan, P. J., and Atapour-Abarghouei, A. Detecting melanoma fairly: Skin tone detection and debiasing for skin lesion classification. In MICCAI Workshop on Domain Adaptation and Representation Transfer, Springer, Cham, 2022, pp. 1–11.
+
+Pedregosa, F., Varoquaux, G., Gramfort, A., Michel, V., Thirion, B., Grisel, O., Blondel, M., Prettenhofer, P., Weiss, R., Dubourg, V., Vanderplas, J., Passos, A., Cournapeau, D., Brucher, M., Perrot, M., and Duchesnay, É. Scikit-learn: Machine learning in Python. Journal of Machine Learning Research, vol. 12, pp. 2825–2830, 2011.
+
+Kingma, D. P., and Ba, J. Adam: A method for stochastic optimization. In Proceedings of the 3rd International Conference on Learning Representations (ICLR), 2015.
+
+Krizhevsky, A., Sutskever, I., and Hinton, G. E. ImageNet classification with deep convolutional neural networks. In Advances in Neural Information Processing Systems (NeurIPS), vol. 25, 2012, pp. 1097–1105.
+
+Simonyan, K., and Zisserman, A. Very deep convolutional networks for large-scale image recognition. In Proceedings of the 3rd International Conference on Learning Representations (ICLR), 2015.
+
+Sheng, Y., Yang, J., Li, J., Alaina, J., Xu, X., Shi, Y., Hu, J., Jiang, W., and Yang, L. Data-algorithm-architecture co-optimization for fairness in dermatology. In Medical Image Computing and Computer Assisted Intervention — MICCAI 2023, Springer, Cham, 2023, pp. 1–11.

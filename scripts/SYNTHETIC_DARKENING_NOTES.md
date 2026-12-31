@@ -2,8 +2,12 @@
 
 The `darken_skin_tone.py` script uses Stable Diffusion 1.5 with a
 Canny-edge ControlNet to produce darker-skin renditions of HAM10000
-dermatoscopic images. This document records the **methodological
-caveats** that any analysis using its outputs must acknowledge.
+dermatoscopic images. `recolor_skin_gemini.py` uses Gemini 3 Pro Image
+Preview (original + LAB references), matching the Cursor smoke run.
+This document records the **methodological caveats** that any analysis
+using these outputs must acknowledge. Gemini often changes imaging
+domain (dermoscopy → clinical close-up) and is not pixel-identical to
+the source lesion.
 
 ## What the pipeline actually does
 

@@ -17,6 +17,7 @@ Example
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 from pathlib import Path
 
@@ -31,7 +32,24 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--output", type=Path, required=True, help="Combined output root")
     p.add_argument("--dark-suffix", default="_dark", help="Suffix inserted before extension for dark copies")
     p.add_argument("--clear", action="store_true", help="Remove existing train/val under --output first")
+    p.add_argument(
+        "--hardlink",
+        action="store_true",
+        help="Hardlink images instead of copying (same filesystem; falls back to copy2).",
+    )
     return p.parse_args()
+
+
+def place_image(src: Path, dst: Path, *, hardlink: bool) -> None:
+    if dst.exists() or dst.is_symlink():
+        dst.unlink()
+    if hardlink:
+        try:
+            os.link(src, dst)
+            return
+        except OSError:
+            pass
+    shutil.copy2(src, dst)
 
 
 def list_images(cls_dir: Path) -> list[Path]:
@@ -41,7 +59,14 @@ def list_images(cls_dir: Path) -> list[Path]:
     )
 
 
-def copy_split(source: Path, output: Path, split: str, *, dark_suffix: str | None) -> dict[str, int]:
+def copy_split(
+    source: Path,
+    output: Path,
+    split: str,
+    *,
+    dark_suffix: str | None,
+    hardlink: bool = False,
+) -> dict[str, int]:
     counts: dict[str, int] = {c: 0 for c in CLASS_NAMES}
     split_in = source / split
     if not split_in.is_dir():
@@ -58,7 +83,7 @@ def copy_split(source: Path, output: Path, split: str, *, dark_suffix: str | Non
                 dst_name = img.name
             else:
                 dst_name = f"{img.stem}{dark_suffix}{img.suffix.lower()}"
-            shutil.copy2(img, out_cls / dst_name)
+            place_image(img, out_cls / dst_name, hardlink=hardlink)
             counts[cls] += 1
     return counts
 
@@ -88,10 +113,10 @@ def main() -> None:
             if d.is_dir():
                 shutil.rmtree(d)
 
-    tr_light = copy_split(light, output, "train", dark_suffix=None)
-    va_light = copy_split(light, output, "val", dark_suffix=None)
-    tr_dark = copy_split(dark, output, "train", dark_suffix=args.dark_suffix)
-    va_dark = copy_split(dark, output, "val", dark_suffix=args.dark_suffix)
+    tr_light = copy_split(light, output, "train", dark_suffix=None, hardlink=args.hardlink)
+    va_light = copy_split(light, output, "val", dark_suffix=None, hardlink=args.hardlink)
+    tr_dark = copy_split(dark, output, "train", dark_suffix=args.dark_suffix, hardlink=args.hardlink)
+    va_dark = copy_split(dark, output, "val", dark_suffix=args.dark_suffix, hardlink=args.hardlink)
     write_meta(output, light, dark)
 
     def total(d: dict[str, int]) -> int:

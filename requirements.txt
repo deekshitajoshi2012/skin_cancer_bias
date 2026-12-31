@@ -11,10 +11,13 @@ ultralytics>=8.0
 torch>=2.0
 Pillow>=10.0
 
-# Synthetic skin-tone darkening (scripts/darken_skin_tone.py)
+# Synthetic skin-tone darkening (darken_skin_tone.py, recolor_skin_controlnet.py)
 # Heavy: pulls in CUDA / MPS wheels on first install.
 diffusers>=0.27
 transformers>=4.40
 accelerate>=0.30
 safetensors>=0.4
 opencv-python>=4.9
+
+# Gemini 3 Pro Image Preview batch recolour (scripts/recolor_skin_gemini.py)
+google-genai>=1.0

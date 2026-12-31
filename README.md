@@ -181,6 +181,65 @@ is also available but is slower (~30 s / image on MPS) and at high
 denoising strength can hallucinate facial features on dermatoscopic
 close-ups, so the LAB pipeline is recommended for primary results.
 
+For a generative run that stays closer to LAB, use the recolor
+ControlNet (luminance-conditioned, low img2img strength):
+
+```bash
+python scripts/recolor_skin_controlnet.py \
+    --input-dir /path/to/HAM10000_classify/val/nv \
+    --output-dir data/darkened/recolor_smoke \
+    --limit 3 --fitzpatrick VI --save-preview \
+    --lab-dir /path/to/HAM10000_classify_dark/val/nv \
+    --canny-dir data/darkened/smoke
+```
+
+To batch the Cursor-style Gemini image edit (original + LAB references)
+with your own Google API key:
+
+```bash
+export GEMINI_API_KEY=...
+# smoke
+python scripts/recolor_skin_gemini.py \
+    --input-dir ../HAM10000_classify/val/nv \
+    --lab-dir ../HAM10000_classify_dark/val/nv \
+    --output-dir data/darkened/gemini_smoke \
+    --limit 3 --fitzpatrick VI
+
+# full 10,015-image classify tree (resume-safe; hours and significant API cost)
+python scripts/recolor_skin_gemini.py \
+    --input-dir ../HAM10000_classify \
+    --lab-dir ../HAM10000_classify_dark \
+    --output-dir ../HAM10000_classify_gemini_dark \
+    --recursive --fitzpatrick VI --sleep 1.0
+```
+
+Same recipe with Qwen-Image-Edit (DashScope). DeepSeek has no image-edit API.
+
+```bash
+export DASHSCOPE_API_KEY=sk-...
+python scripts/recolor_skin_qwen.py \
+    --input-dir ../HAM10000_classify/val/nv \
+    --lab-dir ../HAM10000_classify_dark/val/nv \
+    --output-dir data/darkened/qwen_smoke \
+    --limit 3 --fitzpatrick VI
+
+python scripts/recolor_skin_qwen.py \
+    --input-dir ../HAM10000_classify \
+    --lab-dir ../HAM10000_classify_dark \
+    --output-dir ../HAM10000_classify_qwen_dark \
+    --recursive --fitzpatrick VI --sleep 1.0
+```
+
+Local InstructPix2Pix (no API key; first run downloads ~5 GB):
+
+```bash
+python scripts/recolor_skin_instructpix2pix.py \
+    --input-dir ../HAM10000_classify/val/nv \
+    --lab-dir ../HAM10000_classify_dark/val/nv \
+    --output-dir data/darkened/ip2p_smoke \
+    --limit 3 --fitzpatrick VI --save-preview
+```
+
 ## Dark-skin validation, training, and evaluation
 
 Datasets live next to this folder in the parent project (they are not

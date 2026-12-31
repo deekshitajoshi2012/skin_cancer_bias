@@ -1,0 +1,3 @@
+Figure writeup (already inserted in Combined_vs_Baseline_HAM10000_Research_Paper.tex)
+
+Each row is the same HAM10000 validation lesion shown three ways. Left is the original light-skin dermoscopy photograph. Middle is Qwen-sharp: only a global colour shift copied from three Qwen-Image-Edit smokes, so hairs, gel, and the pigment network stay put. Right is the paper CIELAB Fitzpatrick VI recolor used in the combined-LAB dataset. Qwen-sharp looks warmer and more brown; LAB looks cooler and more red. We did not generate every image with Qwen. These panels are the two dark-skin recipes the classifiers actually trained on.

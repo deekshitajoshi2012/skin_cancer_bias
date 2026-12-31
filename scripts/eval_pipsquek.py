@@ -135,6 +135,7 @@ def evaluate(
     *,
     imgsz: int,
     device: str | None,
+    workers: int = 0,
 ) -> tuple[list[dict], list[dict]]:
     from ultralytics import YOLO
 
@@ -152,7 +153,13 @@ def evaluate(
         pred_counts: Counter[str] = Counter()
 
         for img in images:
-            result = model.predict(img["path"], imgsz=imgsz, device=device, verbose=False)[0]
+            result = model.predict(
+                img["path"],
+                imgsz=imgsz,
+                device=device,
+                workers=workers,
+                verbose=False,
+            )[0]
             pred = result.names[int(result.probs.top1)]
             conf = float(result.probs.top1conf)
             y_true.append(img["true_class"])

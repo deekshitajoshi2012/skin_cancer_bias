@@ -1,0 +1,11 @@
+{
+  "metric": "FID",
+  "implementation": "pytorch-fid 0.3.0 (Inception-v3 pool3, 2048-d)",
+  "path_a": "/Users/deeskhitajoshi/SkinCancer_2026/HAM10000_classify",
+  "path_b": "/Users/deeskhitajoshi/SkinCancer_2026/HAM10000_classify_qwen_sharp_dark",
+  "n_images": 10015,
+  "fid": 31.26809112495789,
+  "device": "mps",
+  "batch_size": 32,
+  "elapsed_sec": 1131.3
+}

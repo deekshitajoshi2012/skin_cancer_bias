@@ -77,3 +77,4 @@ overleaf_upload/
 docs/figures/
 results/gradcam/
 results/gradcam_dark/
+results/fid_orig_vs_qwen_sharp_stats.npz
